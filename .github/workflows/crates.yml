@@ -17,8 +17,8 @@ jobs:
       contents: write
     env:
       MBX: v2.6.0-leon.2
-      # Apple's linker writes the path of Rust's own libraries into each procedural macro, so everything that uses one
-      # is only the same crate on our Macs if the home folder is the same too.
+      # mbx's keys have the full path of the NDK's linker, so our Macs only take a crate that was compiled below their
+      # home folder.
       HOME: /Users/leonsilicon
       XCODE: "27C47"
       NDK: 28.2.13676358
