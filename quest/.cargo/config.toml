@@ -1,0 +1,15 @@
+[env]
+SOURCE_DATE_EPOCH = "1767225600"
+MACOSX_DEPLOYMENT_TARGET = "27.0"
+
+[profile.dev]
+opt-level = 3
+
+[unstable]
+trim-paths = true
+
+[profile.release]
+trim-paths = "all"
+
+[target.'cfg(target_os = "android")']
+rustflags = ["-C", "link-arg=-Wl,--build-id=sha1", "-C", "link-arg=-Wl,--build-id=sha1"]

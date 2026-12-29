@@ -1,0 +1,76 @@
+name: Crates
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  quest:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    env:
+      MBX: v2.6.0-leon.1
+      XCODE: "27C47"
+      NDK: 28.2.13676358
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # mbx's keys name the SDK's folder and version, and the folders of the NDK and of Cargo below the home folder.
+      - name: Put Xcode, the NDK, Cargo and mbx where our Macs have them
+        run: |
+          for app in /Applications/Xcode*.app; do
+            [ -L "$app" ] && continue
+            build=$(/usr/libexec/PlistBuddy -c "Print ProductBuildVersion" "$app/Contents/version.plist")
+            [ "$build" = "$XCODE" ] && found="$app"
+          done
+          [ -n "$found" ] || { echo "No Xcode $XCODE here"; ls -l /Applications; exit 1; }
+          sudo rm -rf /Applications/Xcode.app
+          [ -d "$found" ] && sudo mv "$found" /Applications/Xcode.app
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version; xcrun --show-sdk-path; cc --version
+          ndks="$HOME/.local/share/mise/installs/android-sdk/22.0/ndk"
+          mkdir -p "$ndks" "$HOME/.local/bin" "$HOME/.config/cargo" "$HOME/.config/rustup"
+          mv "$ANDROID_HOME/ndk/$NDK" "$ndks/$NDK"
+          {
+            echo "CARGO_HOME=$HOME/.config/cargo"
+            echo "RUSTUP_HOME=$HOME/.config/rustup"
+          } >> "$GITHUB_ENV"
+          gh release download "$MBX" --repo leonsilicon/mbx --pattern '*.tar.gz' --output - | tar -xz -C "$HOME/.local/bin"
+          "$HOME/.local/bin/mbx" --version
+      - name: Install Rust
+        working-directory: quest
+        run: rustup toolchain install && rustup show active-toolchain
+      - name: Compile
+        working-directory: quest
+        run: |
+          bin="$HOME/.local/share/mise/installs/android-sdk/22.0/ndk/$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+          export ANDROID_NDK_HOME="$HOME/.local/share/mise/installs/android-sdk/22.0/ndk/$NDK" ANDROID_NDK_ROOT="$HOME/.local/share/mise/installs/android-sdk/22.0/ndk/$NDK"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android34-clang"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,--icf=all"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android34-clang" CXX_aarch64_linux_android="$bin/aarch64-linux-android34-clang++"
+          export AR_aarch64_linux_android="$bin/llvm-ar" RANLIB_aarch64_linux_android="$bin/llvm-ranlib"
+          export CARGO_TARGET_DIR="$PWD/.rexc/target" CARGO_BUILD_JOBS=8 MBX_SHARE_WORKSPACE_ROOT=1 MBX_TARGET_SEED=0
+          export CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_PROFILE_TEST_DEBUG=line-tables-only MBX_CACHE_EXPORT_GROUP=quest
+          # In CI mbx keeps incremental state by other rules, which would change the keys.
+          env -u CI -u GITHUB_ACTIONS "$HOME/.local/bin/mbx" build --lib --target aarch64-linux-android --release --keep-going
+      - name: Pack
+        run: |
+          "$HOME/.local/bin/mbx" cache export --group quest quest.tar
+          ls -lh quest.tar
+          zstd -T0 -10 --rm quest.tar -o quest.tar.zst
+          tar -czf sessions.tar.gz -C "$("$HOME/.local/bin/mbx" cache dir 2>/dev/null || echo "$HOME/Library/Caches/mbx")" actions/sessions
+          ls -lh quest.tar.zst sessions.tar.gz
+      - name: Publish
+        run: |
+          tag="quest-$(git ls-files -s quest | shasum -a 256 | cut -c1-12)-$GITHUB_RUN_NUMBER"
+          gh release create "$tag" quest.tar.zst sessions.tar.gz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$tag" --notes "mbx's cache of the Quest app's outside crates."
