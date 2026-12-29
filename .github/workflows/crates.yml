@@ -16,11 +16,16 @@ jobs:
     permissions:
       contents: write
     env:
-      MBX: v2.6.0-leon.1
+      MBX: v2.6.0-leon.2
+      # Apple's linker writes the path of Rust's own libraries into each procedural macro, so everything that uses one
+      # is only the same crate on our Macs if the home folder is the same too.
+      HOME: /Users/leonsilicon
       XCODE: "27C47"
       NDK: 28.2.13676358
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Make the home folder
+        run: sudo mkdir -p "$HOME" && sudo chown "$(id -un):staff" "$HOME"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
