@@ -49,6 +49,14 @@ jobs:
       - name: Install Rust
         working-directory: quest
         run: rustup toolchain install && rustup show active-toolchain
+      - name: Start from the last release
+        run: |
+          last=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
+          [ -n "$last" ] || exit 0
+          gh release download "$last" --repo "$GITHUB_REPOSITORY" --pattern quest.tar.zst
+          zstd -d --rm quest.tar.zst
+          "$HOME/.local/bin/mbx" cache import quest.tar
+          rm quest.tar
       - name: Compile
         working-directory: quest
         run: |
@@ -67,7 +75,8 @@ jobs:
           "$HOME/.local/bin/mbx" cache export --group quest quest.tar
           ls -lh quest.tar
           zstd -T0 -10 --rm quest.tar -o quest.tar.zst
-          tar -czf sessions.tar.gz -C "$("$HOME/.local/bin/mbx" cache dir 2>/dev/null || echo "$HOME/Library/Caches/mbx")" actions/sessions
+          # What mbx's keys were made of, to find out why one differs on another Mac.
+          tar -czf sessions.tar.gz -C "$(dirname "$(find "$HOME/Library/Caches/mbx" -type d -name sessions | head -1)")" sessions
           ls -lh quest.tar.zst sessions.tar.gz
       - name: Publish
         run: |
