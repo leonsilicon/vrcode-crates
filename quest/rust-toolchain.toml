@@ -1,4 +1,4 @@
 [toolchain]
 channel = "nightly-2026-10-01"
-components = ["rust-src"]
-targets = ["aarch64-apple-ios", "aarch64-linux-android", "wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy", "rust-src"]
+targets = ["aarch64-apple-ios", "aarch64-apple-ios-sim", "aarch64-linux-android", "wasm32-unknown-unknown"]

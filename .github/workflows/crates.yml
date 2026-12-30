@@ -1,6 +1,9 @@
 name: Crates
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["quest/**", ".github/workflows/crates.yml"]
 
 permissions:
   contents: read
