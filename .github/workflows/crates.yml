@@ -70,8 +70,15 @@ jobs:
         run: |
           bin="$HOME/.local/share/mise/installs/android-sdk/22.0/ndk/$NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin"
           export ANDROID_NDK_HOME="$HOME/.local/share/mise/installs/android-sdk/22.0/ndk/$NDK" ANDROID_NDK_ROOT="$HOME/.local/share/mise/installs/android-sdk/22.0/ndk/$NDK"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android34-clang"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,--icf=all"
+          # The crates are bitcode, which only Rust's own linker can link. It looks for LLVM in ../lib.
+          sysroot="$(rustc --print sysroot)"
+          mkdir -p "$HOME/linker/bin" "$HOME/linker/lib"
+          cp "$sysroot/lib/rustlib/aarch64-apple-darwin/bin/rust-lld" "$HOME/linker/bin/ld.lld"
+          cp "$sysroot/lib/libLLVM.dylib" "$HOME/linker/lib/"
+          printf '#!/bin/sh\nexec "%s" -fuse-ld=lld "-B%s" "$@"\n' "$bin/aarch64-linux-android34-clang" "$HOME/linker/bin" > "$HOME/linker/bin/thinlto-clang"
+          chmod +x "$HOME/linker/bin/thinlto-clang"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$HOME/linker/bin/thinlto-clang"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C linker-plugin-lto -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,--gc-sections -C link-arg=-Wl,--icf=all"
           export CC_aarch64_linux_android="$bin/aarch64-linux-android34-clang" CXX_aarch64_linux_android="$bin/aarch64-linux-android34-clang++"
           export AR_aarch64_linux_android="$bin/llvm-ar" RANLIB_aarch64_linux_android="$bin/llvm-ranlib"
           export CARGO_TARGET_DIR="$PWD/.rexc/target" CARGO_BUILD_JOBS=8 MBX_SHARE_WORKSPACE_ROOT=1 MBX_TARGET_SEED=0
